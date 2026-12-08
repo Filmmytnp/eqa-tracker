@@ -69,9 +69,19 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--ac);outline-offs
 .pbar .pf{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#2aa4f0,#1565d8);transition:width .4s}.pbar.full .pf{background:linear-gradient(90deg,#86e6a3,var(--ok))}
 #toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--tx);color:var(--bg);padding:8px 16px;border-radius:99px;display:none;z-index:99}
 .rbanner{padding:0!important;border-top:0!important}
-.rb{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:linear-gradient(135deg,#1565d8,#2aa4f0);color:#fff;border-radius:12px;padding:12px 16px;margin:12px 0 4px;box-shadow:0 4px 12px #1565d844}
-.rbt{font-size:24px;font-weight:700;letter-spacing:.3px}.rbtag{background:#ffffff33;border-radius:99px;padding:2px 12px;font-size:13px}.rbact{margin-left:auto;display:flex;gap:6px}
+.rb{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:linear-gradient(135deg,#1565d8,#2aa4f0);color:#fff;border-radius:12px;padding:9px 14px;margin:12px 0 4px;box-shadow:0 4px 12px #1565d844}
+.rbt{font-size:16px;font-weight:700}.rbtag{background:#ffffff33;border-radius:99px;padding:2px 12px;font-size:13px}.rbact{margin-left:auto;display:flex;gap:6px}
 .tag.na{background:var(--bd);color:var(--mu)}
+.st{display:inline-flex;align-items:center;gap:6px;border-radius:99px;padding:3px 14px;font-weight:600;font-size:13px;border:1.5px solid transparent}
+.st::before{content:"";width:9px;height:9px;border-radius:50%;background:currentColor}
+.st.wait{background:var(--badb);color:var(--bad);border-color:var(--bad)}.st.tested{background:var(--wnb);color:var(--wn);border-color:var(--wn)}.st.sent{background:var(--okb);color:var(--ok);border-color:var(--ok)}
+select.st{padding:5px 12px;width:auto;border-radius:10px}select.st::before{content:none}
+.card.s-wait{border-left:5px solid var(--bad)}.card.s-tested{border-left:5px solid var(--wn)}.card.s-sent{border-left:5px solid var(--ok)}
+select.rs{font-weight:600;border-width:1.5px;border-radius:10px}
+select.rs.pass{background:var(--okb);color:var(--ok);border-color:var(--ok)}select.rs.warn{background:var(--wnb);color:var(--wn);border-color:var(--wn)}
+select.rs.fail{background:var(--badb);color:var(--bad);border-color:var(--bad)}select.rs.na{background:#ede7ff;color:#5b34d1;border-color:#8a6df0}select.rs.pending{background:var(--ac2);color:var(--ac);border-color:var(--ac)}
+.tag{font-weight:600}.tag.na{background:#ede7ff;color:#5b34d1}
+.rbchips{display:flex;gap:6px;flex-wrap:wrap}.rb .tag{background:#fff;color:#1565d8;font-weight:700}.rb .tag.ok{color:#0a8f3c}.rb .tag.bad{color:#c62828}.rb .tag.wn{color:#b26a00}.rb .tag.na{color:#5b34d1}
 </style>
 </head>
 <body>
@@ -151,6 +161,8 @@ function alertBox(){
   const due=S.samples.filter(s=>s.status!=="sent"&&s.deadline&&left(s.deadline)<=7).sort((a,b)=>a.deadline.localeCompare(b.deadline));
   if(!due.length)return null;
   return h("div",{class:"alert"},"⏰ แจ้งเตือน: ใกล้ครบกำหนดส่งผล (ภายใน 7 วัน) "+due.length+" รายการ",h("ul",{},due.map(s=>{const n=left(s.deadline);return h("li",{},s.name+" – "+fd(s.deadline)+(n<0?" (เลยกำหนด "+(-n)+" วัน)":n===0?" (วันนี้!)":" (อีก "+n+" วัน)")+" · ผู้รับผิดชอบ: "+s.owner)})))}
+const EXP=new Set();
+const stPill=s=>{const v=s.status||"wait";return h("span",{class:"st "+v},({wait:"รอทดสอบ",tested:"ทดสอบแล้ว",sent:"ส่งผลแล้ว ✔"})[v]||"รอทดสอบ")};
 function dueTag(s){if(s.status==="sent")return h("span",{class:"tag ok"},"ส่งผลแล้ว");const n=left(s.deadline);return h("span",{class:"tag "+(n<0?"bad":n<=7?"wn":"")},n<0?"เลยกำหนด "+(-n)+" วัน":"เหลือ "+n+" วัน")}
 
 function vSamples(m){
@@ -159,21 +171,27 @@ function vSamples(m){
     h("button",{class:"g",onclick:()=>exportCsv("eqa_samples",[["received","วันที่รับ"],["name","รายการตัวอย่าง"],[s=>trialsOf(s).join(" / "),"Trial no."],[s=>trialsOf(s).length,"จำนวน Trial"],[cnTxt,"สรุปผลประเมิน"],["roundNo","รอบที่ทำ"],["testDate","วันที่ทดสอบ"],["reportDate","วันที่รายงานผลเข้าระบบ"],["receiver","ผู้รับ"],["owner","ผู้รับผิดชอบ"],["deadline","วันปิดรับผล"],[r=>stName(r.status),"สถานะ"]],rows)},"⬇ Export CSV"),
     h("button",{class:"b",onclick:()=>form("ลงรับตัวอย่างใหม่",SAMPLE_F,{},v=>save("samples",uid(),{...v,status:"wait",scans:[]}))},"+ ลงรับตัวอย่าง")));
   if(!rows.length)m.append(h("div",{class:"empty"},"ยังไม่มีรายการ กด “+ ลงรับตัวอย่าง”"));
-  rows.forEach(s=>m.append(h("div",{class:"card"},h("div",{class:"row"},h("h3",{class:"sp"},s.name),dueTag(s)),
-    h("div",{class:"mu"},"รับเมื่อ "+fd(s.received)+" · ผู้รับ: "+s.receiver+" · ผู้ทดสอบ: "+s.owner),h("div",{class:"mu"},"Trial no.: "+(trialsOf(s).join(", ")||"–")+" ("+trialsOf(s).length+" ตัวอย่าง) · รอบที่ทำ: "+(s.roundNo||"–")+(fyOf(s)?" (ปีงบ "+fyOf(s)+")":"")+" · ทดสอบ: "+fd(s.testDate)+" · รายงานผล: "+fd(s.reportDate)),h("div",{class:"mu"},"ผลประเมิน: "+cnTxt(s)),
-    h("div",{class:"mu"},"ปิดรับผล: "+fd(s.deadline)),
-    h("div",{class:"row",style:"margin-top:8px"},h("button",{class:"g",onclick:()=>form("แก้ไขรายการ",SAMPLE_F,s,v=>save("samples",s.id,{...s,...v,id:undefined}))},"แก้ไข"),h("button",{class:"g d",onclick:()=>del("samples",s.id)},"ลบ")))))}
+  rows.forEach(s=>{
+    const past=s.deadline&&left(s.deadline)<0,coll=past&&!EXP.has(s.id),tog=()=>{EXP.has(s.id)?EXP.delete(s.id):EXP.add(s.id);render()};
+    m.append(h("div",{class:"card s-"+(s.status||"wait")},
+      h("div",{class:"row"},h("h3",{class:"sp"},s.name),stPill(s),s.status!=="sent"?dueTag(s):null),
+      h("div",{class:"mu"},"รับเมื่อ "+fd(s.received)+" · ทดสอบเมื่อ "+fd(s.testDate)+" · รายงานเมื่อ "+fd(s.reportDate)+" · ผู้ทดสอบ: "+(s.owner||"–")),
+      coll?null:[h("div",{class:"mu"},"ผู้รับตัวอย่าง: "+(s.receiver||"–")),
+        h("div",{class:"mu"},"Trial no.: "+(trialsOf(s).join(", ")||"–")+" ("+trialsOf(s).length+" ตัวอย่าง) · รอบที่ทำ: "+(s.roundNo||"–")+(fyOf(s)?" (ปีงบ "+fyOf(s)+")":"")),
+        h("div",{class:"mu"},"ผลประเมิน: "+cnTxt(s)),h("div",{class:"mu"},"ปิดรับผล: "+fd(s.deadline))],
+      h("div",{class:"row",style:"margin-top:8px"},past?h("button",{class:"g",onclick:tog},coll?"ดูเพิ่มเติม ▾":"ย่อ ▴"):null,
+        coll?null:[h("button",{class:"g",onclick:()=>form("แก้ไขรายการ",SAMPLE_F,s,v=>save("samples",s.id,{...s,...v,id:undefined}))},"แก้ไข"),h("button",{class:"g d",onclick:()=>del("samples",s.id)},"ลบ")])))})}
 
 function vTest(m){
   const rows=[...S.samples.filter(s=>!s.retro)].sort((a,b)=>(a.deadline||"").localeCompare(b.deadline||""));
   m.append(h("div",{class:"bar"},h("h2",{},"🔬 ทดสอบตัวอย่าง & แนบใบรายงานผล")));
   if(!rows.length)m.append(h("div",{class:"empty"},"ยังไม่มีตัวอย่าง ลงรับที่แท็บ 1 ก่อน"));
   rows.forEach(s=>{
-    const sel=h("select",{style:"width:auto",onchange:e=>save("samples",s.id,{...s,id:undefined,status:e.target.value,...(e.target.value==="tested"&&!s.testDate?{testDate:today()}:{}),...(e.target.value==="sent"&&!s.reportDate?{reportDate:today()}:{})})},STATUS.map(([v,l])=>h("option",{value:v,selected:(s.status||"wait")===v},l)));
+    const sel=h("select",{class:"st "+(s.status||"wait"),style:"width:auto",onchange:e=>save("samples",s.id,{...s,id:undefined,status:e.target.value,...(e.target.value==="tested"&&!s.testDate?{testDate:today()}:{}),...(e.target.value==="sent"&&!s.reportDate?{reportDate:today()}:{})})},STATUS.map(([v,l])=>h("option",{value:v,selected:(s.status||"wait")===v},({wait:"🔴 ",tested:"🟡 ",sent:"🟢 "})[v]+l)));
     const fi=h("input",{type:"file",accept:"image/*,application/pdf",multiple:true,hidden:true,onchange:async e=>{
       const room=10-(s.scans||[]).length,fl=[...e.target.files];e.target.value="";if(room<=0)return toast("แนบครบ 10 ไฟล์แล้ว ลบไฟล์เดิมก่อนจึงเพิ่มได้");if(fl.length>room)toast("แนบได้อีก "+room+" ไฟล์ จึงรับเฉพาะ "+room+" ไฟล์แรก");const add=[];for(const f of fl.slice(0,room)){const r=await upl(f);if(r)add.push(r)}
       if(add.length){await save("samples",s.id,{...s,id:undefined,scans:[...(s.scans||[]),...add]});toast("แนบแล้ว "+add.length+" ไฟล์")}}});
-    m.append(h("div",{class:"card"},h("div",{class:"row"},h("h3",{class:"sp"},s.name),dueTag(s)),
+    m.append(h("div",{class:"card s-"+(s.status||"wait")},h("div",{class:"row"},h("h3",{class:"sp"},s.name),stPill(s),s.status!=="sent"?dueTag(s):null),
       h("div",{class:"mu"},"ผู้ทดสอบ: "+s.owner+" · Trial no.: "+(trialsOf(s).join(", ")||"–")+" · รอบที่ทำ: "+(s.roundNo||"–")+" · ปิดรับผล "+fd(s.deadline)),
       h("div",{class:"row",style:"margin-top:8px"},"สถานะ:",sel,h("button",{class:"g",disabled:(s.scans||[]).length>=10,onclick:()=>fi.click()},"📷 ถ่ายรูป/อัปโหลดใบรายงานผล ("+(s.scans||[]).length+"/10)"),fi),
       h("div",{class:"row",style:"margin-top:8px"},[["testDate","วันที่ทดสอบ"],["reportDate","วันที่รายงานผลเข้าสู่ระบบ"]].map(([k,l])=>h("label",{class:"mu"},l+" ",h("input",{type:"date",value:s[k]||"",style:"width:auto",onchange:e=>save("samples",s.id,{...s,[k]:e.target.value})})))),
@@ -203,10 +221,10 @@ function vPrograms(m){
       h("div",{class:"mu"},((p&&p.provider)||"–")+" · ลงรับแล้ว "+nS+(p?"/"+p.times:"")+" รอบ · "+rs.length+" Trial"),
       rs.length?h("div",{class:"tw"},h("table",{},h("tr",{},["Trial no.","วันที่ทดสอบ","ผลประเมิน","PDF ผลการประเมิน (1 ไฟล์/รอบ รวมทุก Trial)",""].map(x=>h("th",{},x))),
         rs.map(({s,t},ix)=>{const v=evOf(s,t),first=ix===0||rs[ix-1].s.id!==s.id,span=rs.filter(r=>r.s.id===s.id).length,f=pdfOf(s),fi=h("input",{type:"file",accept:"application/pdf",hidden:true,onchange:async e=>{const x=e.target.files[0];e.target.value="";if(!x)return;const r=await upl(x);if(r)save("samples",s.id,{...s,evalPdf:r})}});
-          return [first?h("tr",{},h("td",{colspan:5,class:"rbanner"},h("div",{class:"rb"},h("span",{class:"rbt"},rnd(s)?"รอบที่ "+rnd(s).n+"/"+rnd(s).y:"รอบที่ "+(s.roundNo||"ไม่ระบุ")),s.retro?h("span",{class:"rbtag"},"ย้อนหลัง"):null,
+          return [first?h("tr",{},h("td",{colspan:5,class:"rbanner"},h("div",{class:"rb"},h("span",{class:"rbt"},rnd(s)?"รอบที่ "+rnd(s).n+"/"+rnd(s).y:"รอบที่ "+(s.roundNo||"ไม่ระบุ")),h("span",{class:"rbchips"},chips(tally(rs.filter(r=>r.s.id===s.id)))),s.retro?h("span",{class:"rbtag"},"ย้อนหลัง"):null,
               s.retro?h("span",{class:"rbact"},h("button",{class:"g",onclick:()=>form("แก้ไขผลย้อนหลัง",RETRO_F,s,v=>saveRetro(s.id,s)(v))},"แก้ไข"),h("button",{class:"g d",onclick:()=>del("samples",s.id)},"ลบ")):null))):null,
           h("tr",{},h("td",{},t),h("td",{},fd(s.testDate)),
-            h("td",{},h("select",{style:"width:auto",onchange:e=>save("samples",s.id,{...s,evals:{...(s.evals||{}),[tk(t)]:e.target.value}})},RES.map(([k,l])=>h("option",{value:k,selected:v===k},l)))),
+            h("td",{},h("select",{class:"rs "+v,style:"width:auto",onchange:e=>save("samples",s.id,{...s,evals:{...(s.evals||{}),[tk(t)]:e.target.value}})},RES.map(([k,l])=>h("option",{value:k,selected:v===k},l)))),
             first?h("td",{rowspan:span},f?h("a",{href:f.url,target:"_blank",rel:"noopener"},"📄 "+(f.name||"เปิดไฟล์")):"–",h("div",{class:"row",style:"margin-top:4px"},h("button",{class:"g",onclick:()=>fi.click()},f?"เปลี่ยนไฟล์":"แนบ PDF (รวมทุก Trial)"),f?h("button",{class:"g d",onclick:async()=>{if(await ask("เอาไฟล์ PDF นี้ออก?"))save("samples",s.id,{...s,evalPdf:null,files:{}})}},"🗑 ลบ"):null),fi):null,
             h("td",{},v==="fail"?h("button",{class:"g",onclick:()=>openCorr({program:n,trialNo:t,expDate:s.testDate||""})},"บันทึกการแก้ไข"):null))]}))):h("div",{class:"mu",style:"margin-top:6px"},"ยังไม่มีตัวอย่าง/Trial no. ที่ลงรับในแท็บ 1"))))});
   m.append(ol)}
