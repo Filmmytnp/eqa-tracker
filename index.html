@@ -100,7 +100,7 @@ select.rs.fail{background:var(--badb);color:var(--bad);border-color:var(--bad)}s
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 const TABS=[["list","🧬 รายการ EQA ทั้งหมด"],["samples","🧪 1. ลงรับตัวอย่าง"],["test","🔬 2. ทดสอบตัวอย่าง"],["programs","📊 3. สรุปผล EQA"],["corr","⚗️ 4. บันทึกการแก้ไข"]];
-const S={samples:[],programs:[],corrections:[]};let tab="samples",db=null,assets=null;
+const S={samples:[],programs:[],corrections:[],settings:[]};let tab="samples",db=null,assets=null;
 const h=(t,a={},...c)=>{const e=document.createElement(t);for(const k in a){const v=a[k];if(v==null||v===false)continue;if(k==="class")e.className=v;else if(k.startsWith("on"))e.addEventListener(k.slice(2),v);else e.setAttribute(k,v===true?"":v)}c.flat(9).forEach(x=>{if(x!=null&&x!==false)e.append(x.nodeType?x:document.createTextNode(x))});return e};
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const fd=s=>s?new Date(s+"T00:00:00").toLocaleDateString("th-TH",{day:"numeric",month:"short",year:"numeric"}):"–";
@@ -109,7 +109,7 @@ const left=s=>Math.round((new Date(s+"T00:00:00")-new Date(today()+"T00:00:00"))
 function toast(m){const t=document.getElementById("toast");t.textContent=m;t.style.display="block";clearTimeout(toast.t);toast.t=setTimeout(()=>t.style.display="none",2600)}
 async function save(col,id,data){try{const{id:_i,...d}=data;await db.collection(col).doc(id).set(d)}catch(e){toast("บันทึกไม่สำเร็จ: "+(e.message||e.code||"สิทธิ์ไม่เพียงพอ"))}}
 function ask(msg){return new Promise(res=>{const d=h("dialog");let r=false;d.append(h("p",{},msg),h("div",{class:"row"},h("button",{class:"b",onclick:()=>{r=true;d.close()}},"ยืนยัน"),h("button",{class:"g",onclick:()=>d.close()},"ยกเลิก")));d.addEventListener("close",()=>{d.remove();res(r)});document.body.append(d);d.showModal()})}
-async function del(col,id){if(!await ask("ยืนยันการลบ?"))return;try{await db.collection(col).doc(id).delete()}catch(e){toast("ลบไม่สำเร็จ")}}
+async function del(col,id,msg){if(!await ask(msg||"ยืนยันการลบ?"))return;try{await db.collection(col).doc(id).delete()}catch(e){toast("ลบไม่สำเร็จ")}}
 async function upl(file){if(!assets){toast("อัปโหลดไฟล์ไม่พร้อมใช้งาน");return null}try{const r=await assets.upload(file);return{id:r.id,url:r.url,name:file.name,type:file.type}}catch(e){toast("อัปโหลดไม่สำเร็จ: "+(e.message||e.code));return null}}
 
 function fillSel(i,fn,cur){const o=[...fn()];if(cur&&!o.some(x=>x[0]===cur))o.push([cur,cur]);i.replaceChildren(...o.map(([v,l])=>h("option",{value:v},l)));i.value=cur||""}
@@ -156,10 +156,17 @@ const rnd=s=>{const m=String(s.roundNo||"").match(/(\d+)\s*[\/\-]\s*(\d{4})/);re
 const fyOfDate=d=>String(d.getFullYear()+543+(d.getMonth()>=9?1:0));
 const fyNow=()=>fyOfDate(new Date());
 const fyOf=s=>{const r=rnd(s);if(r)return r.y;return s.received?fyOfDate(new Date(s.received+"T00:00:00")):""};
-const fyList=()=>[...new Set([...S.samples.map(fyOf).filter(Boolean),fyNow()])].sort().reverse();
+
 const roundsDone=(name,fy)=>{const st=new Set();S.samples.filter(s=>s.name===name&&(!fy||fyOf(s)===fy)).forEach(s=>{const r=rnd(s);st.add(r?r.y+"/"+r.n:"id"+s.id)});return st};
 const doneNums=(name,fy)=>[...roundsDone(name,fy)].filter(k=>!k.startsWith("id")).map(k=>{const[y,n]=k.split("/");return fy?n:n+"/"+y}).sort((a,b)=>parseInt(a)-parseInt(b));
 const fySel=(cur,fn)=>h("select",{style:"width:auto",onchange:e=>fn(e.target.value)},h("option",{value:""},"ทุกปีงบประมาณ"),fyList().map(y=>h("option",{value:y,selected:cur===y},"ปีงบประมาณ "+y)));
+const extraYears=()=>{const d=S.settings.find(x=>x.id==="fy");return(d&&d.years)||[]};
+const fyList=()=>[...new Set([...S.samples.map(fyOf).filter(Boolean),...extraYears(),fyNow()])].sort().reverse();
+const progActive=(p,y)=>!y||((!p.from||+y>=+p.from)&&!(p.excl||[]).includes(y));
+const timesOf=(p,y)=>(y&&p.fyTimes&&p.fyTimes[y])?(+p.fyTimes[y]||1):(+p.times||1);
+function addFY(){const ys=fyList().map(Number),next=String(Math.max(...ys)+1);
+  form("เพิ่มปีงบประมาณ",[{k:"y",l:"ปีงบประมาณ (พ.ศ.) เช่น "+next,t:"number",r:1}],{y:next},async v=>{if(!/^25\d{2}$/.test(v.y)){toast("กรอกปี พ.ศ. 4 หลัก เช่น "+next);return false}
+    await save("settings","fy",{years:[...new Set([...extraYears(),v.y])].sort()});LF.fy=v.y;render()})}
 const PROGS=()=>{const n=[...new Set(S.programs.map(p=>p.name).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"th"));return[["",n.length?"— เลือกรายการ EQA —":"— ยังไม่มีรายการ ไปเพิ่มที่แท็บรายการ EQA —"]].concat(n.map(x=>[x,x]))};
 const SAMPLE_F=[{k:"received",l:"วัน/เดือน/ปีที่รับตัวอย่าง",t:"date",r:1,d:today()},{k:"name",l:"ชื่อรายการตัวอย่าง (เลือกจากรายการ EQA ทั้งหมด)",t:"select",o:PROGS,r:1},{k:"trials",l:"จำนวน Trial no. (ตัวอย่าง) และเลข Trial",t:"trials"},{k:"roundNo",l:"รอบที่ทำ (เช่น 4/2569 = รอบที่ 4 ปีงบประมาณ 2569)"},{k:"receiver",l:"ผู้รับตัวอย่าง",t:"select",o:NAMES,r:1},{k:"owner",l:"ผู้รับผิดชอบทดสอบ",t:"select",o:NAMES,r:1},{k:"deadline",l:"วันสุดท้ายที่ปิดรับรายงานผล",t:"date",r:1}];
 const STATUS=[["wait","รอทดสอบ"],["tested","ทดสอบแล้ว"],["sent","ส่งผลแล้ว"]];
@@ -222,29 +229,31 @@ const ROUND_F=[{k:"no",l:"รอบที่",t:"number",r:1},{k:"trialNo",l:"�
 const tg=v=>v==="pass"?"ok":v==="fail"?"bad":v==="warn"?"wn":"";
 function vPrograms(m){
   const pdfOf=s=>s.evalPdf||Object.values(s.files||{})[0]||null;
-  const names=[...new Set([...S.programs.map(p=>p.name),...S.samples.map(s=>s.name)].filter(Boolean))].filter(n=>!qOf()||n.toLowerCase().includes(qOf())).sort((a,b)=>a.localeCompare(b,"th"));
+  const hasRows=n=>S.samples.some(s=>s.name===n&&(!LF.fy||fyOf(s)===LF.fy));
+  const names=[...new Set([...S.programs.filter(p=>progActive(p,LF.fy)).map(p=>p.name),...S.samples.filter(s=>!LF.fy||fyOf(s)===LF.fy).map(s=>s.name)].filter(Boolean))].filter(n=>!qOf()||n.toLowerCase().includes(qOf())).sort((a,b)=>a.localeCompare(b,"th"));
   const rowsOf=n=>S.samples.filter(s=>s.name===n&&(!LF.fy||fyOf(s)===LF.fy)).sort((a,b)=>(a.received||"").localeCompare(b.received||"")).flatMap(s=>trialsOf(s).map((t,k)=>({s,t:lab(t,k)})));
   const tally=rs=>{const c={pass:0,warn:0,fail:0,na:0,pending:0};rs.forEach(r=>c[evOf(r.s,r.t)]++);return c};
   const chips=c=>[c.fail?h("span",{class:"tag bad"},"ไม่ผ่าน "+c.fail):null,c.warn?h("span",{class:"tag wn"},"Warning "+c.warn):null,c.pass?h("span",{class:"tag ok"},"ผ่าน "+c.pass):null,c.na?h("span",{class:"tag na"},"ไม่ประเมินผล "+c.na):null,c.pending?h("span",{class:"tag"},"รอผล "+c.pending):null];
   const all=names.flatMap(rowsOf),flat=names.flatMap(n=>rowsOf(n).map(r=>({n,...r})));
-  m.append(h("div",{class:"bar"},h("h2",{},"📊 สรุปผล EQA แยกตาม Trial no."),fySel(LF.fy,v=>{LF.fy=v;render()}),h("button",{class:"b",onclick:()=>form("เพิ่มผล EQA ย้อนหลัง",RETRO_F,{roundNo:"/"+(LF.fy||"2569")},v=>saveRetro(uid(),{})(v))},"+ เพิ่มผลย้อนหลัง"),
+  m.append(h("div",{class:"bar"},h("h2",{},"📊 สรุปผล EQA แยกตาม Trial no."),fySel(LF.fy,v=>{LF.fy=v;render()}),h("button",{class:"g",onclick:addFY},"+ เพิ่มปีงบประมาณ"),h("button",{class:"b",onclick:()=>form("เพิ่มผล EQA ย้อนหลัง",RETRO_F,{roundNo:"/"+(LF.fy||fyNow())},v=>saveRetro(uid(),{})(v))},"+ เพิ่มผลย้อนหลัง"),
     h("button",{class:"g",onclick:()=>exportCsv("eqa_results",[["n","รายการ"],[r=>r.s.roundNo,"รอบที่ทำ"],["t","Trial no."],[r=>r.s.testDate,"วันที่ทดสอบ"],[r=>r.s.reportDate,"วันที่รายงานผล"],[r=>(RES.find(x=>x[0]===evOf(r.s,r.t))||[0,""])[1],"ผลประเมิน"],[r=>(pdfOf(r.s)||{}).url||"","ไฟล์ PDF"]],flat)},"⬇ Export CSV")));
   m.append(h("div",{class:"card"},h("div",{class:"mu"},"รวมทุกรายการ"+(LF.fy?" ปีงบประมาณ "+LF.fy:"")+": ลงรับตัวอย่าง "+S.samples.filter(s=>!LF.fy||fyOf(s)===LF.fy).length+" รายการ · Trial no. ทั้งหมด "+all.length+" (รวมผลย้อนหลัง) · ผู้รับผิดชอบเลือกผลประเมินแต่ละ Trial เอง"),h("div",{class:"row",style:"margin-top:6px"},chips(tally(all)))));
   m.append(searchBox());
-  if(!names.length){m.append(h("div",{class:"empty"},qOf()?"ไม่พบรายการที่ค้นหา":"ยังไม่มีรายการ ลงรับตัวอย่างที่แท็บ 1 ก่อน"));return}
+  if(!names.length){m.append(h("div",{class:"empty"},qOf()?"ไม่พบรายการที่ค้นหา":"ยังไม่มีรายการในปีงบประมาณนี้ จัดการรายการได้ที่แท็บ “รายการ EQA ทั้งหมด”"));return}
   const ol=h("ol",{class:"pl"});
-  names.forEach(n=>{const p=S.programs.find(x=>x.name===n),rs=rowsOf(n),nS=roundsDone(n,LF.fy).size;
+  names.forEach(n=>{const p=S.programs.find(x=>x.name===n),rs=rowsOf(n),nS=roundsDone(n,LF.fy).size,T=p?timesOf(p,LF.fy):0;
     ol.append(h("li",{},h("div",{class:"card"},
-      h("div",{class:"row"},h("h3",{class:"sp"},n),p?h("span",{class:"tag"},p.times+" ครั้ง/ปี"):null,chips(tally(rs))),
-      h("div",{class:"mu"},((p&&p.provider)||"–")+" · ลงรับแล้ว "+nS+(p?"/"+p.times:"")+" รอบ · "+rs.length+" Trial"),
-      rs.length?h("div",{class:"tw"},h("table",{},h("tr",{},["Trial no.","วันที่ทดสอบ","ผลประเมิน","PDF ผลการประเมิน (1 ไฟล์/รอบ รวมทุก Trial)",""].map(x=>h("th",{},x))),
+      h("div",{class:"row"},h("h3",{class:"sp"},n),p?h("span",{class:"tag"},T+" ครั้ง/ปี"):null,chips(tally(rs))),
+      h("div",{class:"mu"},((p&&p.provider)||"–")+" · ลงรับแล้ว "+nS+(p?"/"+T:"")+" รอบ · "+rs.length+" Trial"),
+      rs.length?h("div",{class:"tw"},h("table",{},h("tr",{},["Trial no.","วันที่ทดสอบ","ผลประเมิน","PDF ผลการประเมิน (1 ไฟล์/รอบ รวมทุก Trial)"].map(x=>h("th",{},x))),
         rs.map(({s,t},ix)=>{const v=evOf(s,t),first=ix===0||rs[ix-1].s.id!==s.id,span=rs.filter(r=>r.s.id===s.id).length,f=pdfOf(s),fi=h("input",{type:"file",accept:"application/pdf",hidden:true,onchange:async e=>{const x=e.target.files[0];e.target.value="";if(!x)return;const r=await upl(x);if(r)save("samples",s.id,{...s,evalPdf:r})}});
-          return [first?h("tr",{},h("td",{colspan:5,class:"rbanner"},h("div",{class:"rb"},h("span",{class:"rbt"},rnd(s)?"รอบที่ "+rnd(s).n+"/"+rnd(s).y:"รอบที่ "+(s.roundNo||"ไม่ระบุ")),h("span",{class:"rbchips"},chips(tally(rs.filter(r=>r.s.id===s.id)))),s.retro?h("span",{class:"rbtag"},"ย้อนหลัง"):null,
-              s.retro?h("span",{class:"rbact"},h("button",{class:"g",onclick:()=>form("แก้ไขผลย้อนหลัง",RETRO_F,s,v=>saveRetro(s.id,s)(v))},"แก้ไข"),h("button",{class:"g d",onclick:()=>del("samples",s.id)},"ลบ")):null))):null,
+          const failTs=rs.filter(r=>r.s.id===s.id&&evOf(r.s,r.t)==="fail").map(r=>r.t),ex=S.corrections.find(c=>c.sampleId===s.id);
+          const corrBtn=(failTs.length||ex)?h("button",{class:"g",onclick:()=>openCorr(ex?{...ex,trialNo:failTs.length?failTs.join(", "):ex.trialNo}:{program:n,roundNo:s.roundNo||"",trialNo:failTs.join(", "),expDate:s.testDate||""},{sampleId:s.id},ex)},ex?"📝 ดู/แก้ไขบันทึกการแก้ไข":"📝 บันทึกการแก้ไข ("+failTs.length+" Trial ไม่ผ่าน)"):null;
+          return [first?h("tr",{},h("td",{colspan:4,class:"rbanner"},h("div",{class:"rb"},h("span",{class:"rbt"},rnd(s)?"รอบที่ "+rnd(s).n+"/"+rnd(s).y:"รอบที่ "+(s.roundNo||"ไม่ระบุ")),h("span",{class:"rbchips"},chips(tally(rs.filter(r=>r.s.id===s.id)))),s.retro?h("span",{class:"rbtag"},"ย้อนหลัง"):null,
+              h("span",{class:"rbact"},corrBtn,s.retro?[h("button",{class:"g",onclick:()=>form("แก้ไขผลย้อนหลัง",RETRO_F,s,v=>saveRetro(s.id,s)(v))},"แก้ไข"),h("button",{class:"g d",onclick:()=>del("samples",s.id)},"ลบ")]:null)))):null,
           h("tr",{},h("td",{},t),h("td",{},fd(s.testDate)),
             h("td",{},h("select",{class:"rs "+v,style:"width:auto",onchange:e=>save("samples",s.id,{...s,evals:{...(s.evals||{}),[tk(t)]:e.target.value}})},RES.map(([k,l])=>h("option",{value:k,selected:v===k},l)))),
-            first?h("td",{rowspan:span},f?h("a",{href:f.url,target:"_blank",rel:"noopener"},"📄 "+(f.name||"เปิดไฟล์")):"–",h("div",{class:"row",style:"margin-top:4px"},h("button",{class:"g",onclick:()=>fi.click()},f?"เปลี่ยนไฟล์":"แนบ PDF (รวมทุก Trial)"),f?h("button",{class:"g d",onclick:async()=>{if(await ask("เอาไฟล์ PDF นี้ออก?"))save("samples",s.id,{...s,evalPdf:null,files:{}})}},"🗑 ลบ"):null),fi):null,
-            h("td",{},v==="fail"?h("button",{class:"g",onclick:()=>openCorr({program:n,trialNo:t,expDate:s.testDate||""})},"บันทึกการแก้ไข"):null))]}))):h("div",{class:"mu",style:"margin-top:6px"},"ยังไม่มีตัวอย่าง/Trial no. ที่ลงรับในแท็บ 1"))))});
+            first?h("td",{rowspan:span},f?h("a",{href:f.url,target:"_blank",rel:"noopener"},"📄 "+(f.name||"เปิดไฟล์")):"–",h("div",{class:"row",style:"margin-top:4px"},h("button",{class:"g",onclick:()=>fi.click()},f?"เปลี่ยนไฟล์":"แนบ PDF (รวมทุก Trial)"),f?h("button",{class:"g d",onclick:async()=>{if(await ask("เอาไฟล์ PDF นี้ออก?"))save("samples",s.id,{...s,evalPdf:null,files:{}})}},"🗑 ลบ"):null),fi):null)]}))):h("div",{class:"mu",style:"margin-top:6px"},"ยังไม่มีตัวอย่าง/Trial no. ที่ลงรับในแท็บ 1"))))});
   m.append(ol)}
 const RETRO_F=[{t:"sec",l:"เพิ่มผล EQA ย้อนหลัง (ไม่ต้องลงรับตัวอย่างในแท็บ 1)"},{k:"name",l:"รายการ EQA",t:"select",o:PROGS,r:1},
  {k:"roundNo",l:"รอบที่ทำ (เช่น 2/2569 = รอบที่ 2 ปีงบประมาณ 2569)",r:1},{k:"trials",l:"จำนวน Trial no. และเลข Trial",t:"trials"},
@@ -255,33 +264,41 @@ const LF={sort:"name",desc:false,prov:"",owner:"",q:"",fy:fyNow()};
 function tubes(done,times){const pct=Math.min(100,Math.round(done/times*100));return h("span",{class:"pbar"+(done>=times?" full":""),title:pct+"%"},h("span",{class:"pf",style:"width:"+pct+"%"}))}
 function vList(m){
   const n=h("input",{placeholder:"ชื่อรายการ EQA"}),pv=h("input",{placeholder:"ผู้จัด (ถ้ามี)"}),c=h("input",{type:"number",min:"1",value:"2"});
-  const add=()=>{if(!n.value.trim())return toast("กรอกชื่อรายการก่อน");save("programs",uid(),{name:n.value.trim(),provider:pv.value.trim(),times:String(Math.max(1,+c.value||1)),year:String(new Date().getFullYear()+543),rounds:[]})};
+  const add=()=>{if(!n.value.trim())return toast("กรอกชื่อรายการก่อน");save("programs",uid(),{name:n.value.trim(),provider:pv.value.trim(),times:String(Math.max(1,+c.value||1)),year:fyNow(),rounds:[],...(LF.fy?{from:LF.fy}:{})})};
   const cell=(l,i,w)=>h("label",{class:"mu",style:"flex:1 1 "+w+"px"},l,i);
   const doneOf=p=>roundsDone(p.name,LF.fy).size;
   let cur=[];const count=h("span",{class:"mu"}),tbl=h("div",{class:"tw"});
   const opt=k=>[...new Set(S.programs.map(p=>p[k]).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"th"));
   const fsel=(k,all)=>h("select",{style:"width:auto;max-width:100%",onchange:e=>{LF[k]=e.target.value;draw()}},h("option",{value:""},all),opt(k).map(x=>h("option",{value:x,selected:LF[k]===x},x)));
+  const activeNow=p=>progActive(p,LF.fy);
+  const manage=()=>{const all=[...S.programs].sort((a,b)=>(a.name||"").localeCompare(b.name||"","th"));
+    form("จัดการรายการของปีงบประมาณ "+LF.fy,[{t:"sec",l:"ติ๊กรายการที่ตรวจ EQA ในปีงบประมาณ "+LF.fy+" (ไม่ติ๊ก = นำออกจากปีนี้ ปีอื่นไม่เปลี่ยน)"},{k:"sel",l:"",t:"checks",o:all.map(p=>p.name)}],{sel:all.filter(activeNow).map(p=>p.name)},async v=>{
+      const y=LF.fy;for(const p of all){const on=v.sel.includes(p.name),was=progActive(p,y);if(on===was)continue;const ex=new Set(p.excl||[]);let from=p.from;if(on){ex.delete(y);if(from&&+y<+from)from=y}else ex.add(y);await save("programs",p.id,{...p,excl:[...ex],...(from?{from}:{})})}})};
   const draw=()=>{
     const K=LF.sort,v=p=>String(p[K]||"")||"\uffff",q=LF.q.toLowerCase();
-    cur=S.programs.filter(p=>(!LF.prov||p.provider===LF.prov)&&(!q||(p.name||"").toLowerCase().includes(q))).sort((a,b)=>v(a).localeCompare(v(b),"th")||(a.name||"").localeCompare(b.name||"","th"));
+    cur=S.programs.filter(p=>activeNow(p)&&(!LF.prov||p.provider===LF.prov)&&(!q||(p.name||"").toLowerCase().includes(q))).sort((a,b)=>v(a).localeCompare(v(b),"th")||(a.name||"").localeCompare(b.name||"","th"));
     if(LF.desc)cur.reverse();
-    count.textContent="แสดง "+cur.length+" / "+S.programs.length+" รายการ";
+    count.textContent="แสดง "+cur.length+" / "+S.programs.filter(activeNow).length+" รายการ"+(LF.fy?" ในปีงบประมาณ "+LF.fy:"");
     if(!cur.length){tbl.replaceChildren(h("div",{class:"empty"},S.programs.length?"ไม่พบรายการตามตัวกรอง":"ยังไม่มีรายการ กรอกด้านบนแล้วกด “+ เพิ่ม”"));return}
-    const step=(p,d)=>save("programs",p.id,{...p,times:String(Math.max(1,(+p.times||1)+d))});
-    tbl.replaceChildren(h("table",{style:"margin:0"},h("tr",{},["#","ชื่อรายการ","ผู้จัด","รอบ/ปี","ความคืบหน้า",""].map(x=>h("th",{},x))),
-      cur.map((p,i)=>{const d=doneOf(p),t=+p.times||1;return h("tr",{},h("td",{},h("span",{class:"num c"+(i%5)},i+1)),h("td",{},p.name),h("td",{},p.provider||"–"),
+    const step=(p,d)=>{const t=Math.max(1,timesOf(p,LF.fy)+d);save("programs",p.id,LF.fy?{...p,fyTimes:{...(p.fyTimes||{}),[LF.fy]:String(t)}}:{...p,times:String(t)})};
+    tbl.replaceChildren(h("table",{style:"margin:0"},h("tr",{},["#","ชื่อรายการ","ผู้จัด","รอบ/ปี"+(LF.fy?" (ปี "+LF.fy+")":""),"ความคืบหน้า",""].map(x=>h("th",{},x))),
+      cur.map((p,i)=>{const d=doneOf(p),t=timesOf(p,LF.fy);return h("tr",{},h("td",{},h("span",{class:"num c"+(i%5)},i+1)),h("td",{},p.name),h("td",{},p.provider||"–"),
         h("td",{},h("div",{class:"row",style:"flex-wrap:nowrap;gap:4px"},h("button",{class:"g",onclick:()=>step(p,-1)},"−"),h("b",{},t),h("button",{class:"g",onclick:()=>step(p,1)},"+"))),
         h("td",{style:"white-space:nowrap"},tubes(d,t)," ",h("span",{class:"tag "+(d>=t?"ok":"wn")},d+"/"+t+" รอบ"),h("div",{class:"mu"},"รอบที่ทำ: "+(doneNums(p.name,LF.fy).join(", ")||"–"))),
-        h("td",{},h("div",{class:"row",style:"flex-wrap:nowrap"},h("button",{class:"g",onclick:()=>form("แก้ไขรายการ",PROG_F,p,x=>save("programs",p.id,{...p,...x}))},"แก้ไข"),h("button",{class:"g d",onclick:()=>del("programs",p.id)},"ลบ"))))}))) };
+        h("td",{},h("div",{class:"row",style:"flex-wrap:nowrap"},h("button",{class:"g",onclick:()=>form("แก้ไขรายการ",PROG_F,p,x=>save("programs",p.id,{...p,...x}))},"แก้ไข"),
+          LF.fy?h("button",{class:"g d",onclick:async()=>{if(await ask("นำ “"+p.name+"” ออกจากปีงบประมาณ "+LF.fy+"? (ปีอื่นและข้อมูลที่บันทึกไว้ไม่เปลี่ยน)"))save("programs",p.id,{...p,excl:[...new Set([...(p.excl||[]),LF.fy])]})}},"นำออกจากปี"):null,
+          h("button",{class:"g d",onclick:()=>del("programs",p.id,"ลบรายการนี้ถาวร (หายจากทุกปีงบประมาณ)? ถ้าไม่ตรวจเฉพาะปีนี้ ให้ใช้ปุ่ม “นำออกจากปี” แทน")},"ลบถาวร"))))}))) };
   m.append(h("div",{class:"bar"},h("h2",{},"🧬 รายการ EQA ที่เข้าร่วมทั้งหมด"),count,
-    h("button",{class:"g",onclick:()=>exportCsv("eqa_list",[["name","รายการ"],["provider","ผู้จัด"],["times","รอบ/ปี"],[()=>LF.fy||"ทั้งหมด","ปีงบประมาณ"],[doneOf,"ทำแล้ว (รอบ)"]],cur)},"⬇ Export CSV")));
-  m.append(h("div",{class:"card"},h("div",{class:"mu",style:"margin-bottom:6px"},"เพิ่มรายการใหม่ · ความคืบหน้าแยกตามปีงบประมาณ (1 ต.ค.–30 ก.ย.) ดึงจาก “รอบที่ทำ” ในแท็บ 1 เช่น 4/2569 = รอบที่ 4 ปีงบประมาณ 2569"),
+    LF.fy?h("button",{class:"g",onclick:manage},"⚙ จัดการรายการปี "+LF.fy):null,
+    h("button",{class:"g",onclick:()=>exportCsv("eqa_list",[["name","รายการ"],["provider","ผู้จัด"],[p=>timesOf(p,LF.fy),"รอบ/ปี"],[()=>LF.fy||"ทั้งหมด","ปีงบประมาณ"],[doneOf,"ทำแล้ว (รอบ)"]],cur)},"⬇ Export CSV")));
+  m.append(h("div",{class:"card"},h("div",{class:"mu",style:"margin-bottom:6px"},"เพิ่มรายการใหม่"+(LF.fy?" (เริ่มตั้งแต่ปีงบประมาณ "+LF.fy+")":"")+" · ความคืบหน้านับตามปีงบประมาณ (1 ต.ค.–30 ก.ย.) จาก “รอบที่ทำ” ในแท็บ 1 เช่น 4/2569 = รอบที่ 4 ปีงบประมาณ 2569"),
     h("div",{class:"row"},cell("ชื่อรายการ",n,200),cell("ผู้จัด",pv,130),cell("รอบ/ปี",c,70),h("button",{class:"b",style:"align-self:flex-end",onclick:add},"+ เพิ่ม"))));
   const sortSel=h("select",{style:"width:auto",onchange:e=>{LF.sort=e.target.value;draw()}},[["name","ก-ฮ (ชื่อรายการ)"],["provider","ผู้จัด"]].map(([k,l])=>h("option",{value:k,selected:LF.sort===k},l)));
   const q=h("input",{placeholder:"🔎 ค้นหาชื่อรายการ",value:LF.q,style:"width:auto;flex:1 1 150px",oninput:e=>{LF.q=e.target.value;draw()}});
-  m.append(h("div",{class:"card"},h("div",{class:"row"},fySel(LF.fy,v=>{LF.fy=v;draw()}),h("span",{class:"mu"},"จัดเรียง"),sortSel,h("button",{class:"g",onclick:e=>{LF.desc=!LF.desc;e.target.textContent=LF.desc?"↑ ฮ-ก":"↓ ก-ฮ";draw()}},LF.desc?"↑ ฮ-ก":"↓ ก-ฮ"),h("span",{class:"mu"},"กรอง"),fsel("prov","ผู้จัดทั้งหมด"),q,
+  m.append(h("div",{class:"card"},h("div",{class:"row"},fySel(LF.fy,v=>{LF.fy=v;render()}),h("button",{class:"g",onclick:addFY},"+ เพิ่มปีงบประมาณ"),h("span",{class:"mu"},"จัดเรียง"),sortSel,h("button",{class:"g",onclick:e=>{LF.desc=!LF.desc;e.target.textContent=LF.desc?"↑ ฮ-ก":"↓ ก-ฮ";draw()}},LF.desc?"↑ ฮ-ก":"↓ ก-ฮ"),h("span",{class:"mu"},"กรอง"),fsel("prov","ผู้จัดทั้งหมด"),q,
     h("button",{class:"g",onclick:()=>{Object.assign(LF,{sort:"name",desc:false,prov:"",owner:"",q:"",fy:fyNow()});render()}},"ล้างตัวกรอง"))));
   m.append(h("div",{class:"card"},tbl));draw()}
+
 const O={tr:["ไม่มีปัญหา","มีปัญหา"],yn:["ใช่","ไม่ใช่"],cl:["ใช่","ไม่ใช่ (ดูข้อ 5 ต่อไป)"],
  cld:["พิมพ์/เขียนค่าผิด","ลอกค่าใส่ผิด test","ไม่ได้ทดสอบ test นั้น / ไม่ได้รายงาน test นั้น","ทดสอบ/รายงานผลช้าเกินกำหนด due date","อื่นๆ"],
  mat:["ไม่ใช่","สัดส่วน sample:DW ผิด","Beyond expired date","ละลายตัวอย่างไม่ดี","รอทดสอบนาน/เก็บตัวอย่างก่อนทดสอบไม่ดี","อื่นๆ"],
@@ -291,7 +308,7 @@ const O={tr:["ไม่มีปัญหา","มีปัญหา"],yn:["ใ�
  cnt:["1 ตัวอย่าง: อาจเกิดจาก random error หรือ specimen problem ควรบันทึกการทบทวนปัญหาไว้","2-4 ตัวอย่าง: อาจเกิดจากเครื่องมือ ตรวจสอบการสับเปลี่ยนตัวอย่าง ทวนสอบ linearity ของเครื่องมือ","ทุกตัวอย่าง: ส่วนใหญ่เกิดจากเครื่องมือหรือน้ำยา ตรวจสอบกำหนดบำรุงรักษา lot/วันหมดอายุของน้ำยา และกำหนดการสอบเทียบ"],
  im:["ไม่มี","มี"],cls:["Clerical (ข้อ 4)","Problem with PT material (ข้อ 5)","Technical problem (ข้อ 6)","Methodologic problem (ข้อ 7)","Problem with PT evaluation (ข้อ 8)","No explanation"]};
 const CORR_F=[
- {t:"sec",l:"1. PT/EQA Program"},{k:"program",l:"PT/EQA Program",r:1},{k:"trialNo",l:"Trial No."},{k:"expDate",l:"Experiment Date",t:"date"},{k:"invDate",l:"Date of Investigation",t:"date",d:today()},
+ {t:"sec",l:"1. PT/EQA Program"},{k:"program",l:"PT/EQA Program",r:1},{k:"trialNo",l:"Trial No. ที่ไม่ผ่าน (คั่นด้วย , )"},{k:"roundNo",l:"รอบที่ทำ (เช่น 4/2569)"},{k:"expDate",l:"Experiment Date",t:"date"},{k:"invDate",l:"Date of Investigation",t:"date",d:today()},
  {t:"sec",l:"2. การทดสอบที่มีปัญหา/ไม่ผ่านเกณฑ์"},{k:"problemTest",l:"รายละเอียด",t:"area",r:1},
  {t:"sec",l:"3. การทบทวน trend ของผล PT ที่ผ่านมา สำหรับการทดสอบนี้"},{k:"trend",l:"",t:"radio",o:O.tr},{k:"trendNote",l:"ถ้ามีปัญหา ระบุ"},
  {t:"sec",l:"4. ปัญหาจากงานเอกสาร ?"},{k:"clerical",l:"",t:"radio",o:O.cl},{k:"clericalDetail",l:"ถ้าใช่ รายละเอียด",t:"checks",o:O.cld},{k:"clericalOther",l:"อื่นๆ ระบุ"},
@@ -305,13 +322,13 @@ const CORR_F=[
  {t:"sec",l:"12. Classification of Problem"},{k:"cls",l:"",t:"checks",o:O.cls},
  {t:"sec",l:"13. Corrective actions / system change(s) เพื่อป้องกันการเกิดซ้ำ"},{k:"corrective",l:"รายละเอียด",t:"area"},
  {t:"sec",l:"ลงชื่อ"},{k:"reviewer",l:"ผู้ทบทวน",t:"select",o:NAMES},{k:"reviewDate",l:"วันที่",t:"date"},{k:"head",l:"หัวหน้าห้องปฏิบัติการ",d:"นางสาววราลักษณ์ ทิวะสิงห์"},{k:"headDate",l:"วันที่",t:"date"}];
-const openCorr=(init={})=>{tab="corr";render();form("บันทึกปฏิบัติการแก้ไข PT / EQA",CORR_F,init,v=>save("corrections",uid(),v))};
+const openCorr=(init={},extra={},old=null)=>{tab="corr";render();form("บันทึกปฏิบัติการแก้ไข PT / EQA",CORR_F,init,v=>save("corrections",old?old.id:uid(),{...(old||{}),...extra,...v}))};
 function viewCorr(c){
   const dlg=h("dialog",{class:"pv"}),L=(a,...b)=>h("div",{class:"ln"},h("b",{},a+" "),...b);
   const ck=(o,s)=>o.map(x=>((s||[]).includes(x)?"☑ ":"☐ ")+x).join("   "),one=(o,v)=>o.map(x=>(v===x?"☑ ":"☐ ")+x).join("   ");
   const ot=t=>t?" ("+t+")":"";
   dlg.append(h("div",{class:"mu"},"งานเทคนิคการแพทย์ ร.พ.วัดโบสถ์ SD-LAB-FR-094 แก้ไขครั้งที่ 0 ประกาศใช้ 12/9/2562"),h("h3",{},"บันทึกปฏิบัติการแก้ไข PT / EQA"),
-   L("1. PT/EQA Program:",c.program+" · Trial No. "+(c.trialNo||"–")+" · Experiment Date "+fd(c.expDate)+" · Date of Investigation "+fd(c.invDate)),
+   L("1. PT/EQA Program:",c.program+(c.roundNo?" · รอบที่ "+c.roundNo:"")+" · Trial No. "+(c.trialNo||"–")+" · Experiment Date "+fd(c.expDate)+" · Date of Investigation "+fd(c.invDate)),
    L("2. การทดสอบที่มีปัญหา/ไม่ผ่านเกณฑ์:",c.problemTest||c.problem||"–"),
    L("3. การทบทวน trend:",one(O.tr,c.trend)+ot(c.trendNote)),
    L("4. ปัญหาจากงานเอกสาร:",one(O.cl,c.clerical)),L("   รายละเอียด:",ck(O.cld,c.clericalDetail)+ot(c.clericalOther)),
@@ -335,7 +352,7 @@ function vCorr(m){
   m.append(h("div",{class:"mu",style:"margin-bottom:10px"},"ตามแบบฟอร์ม SD-LAB-FR-094 แก้ไขครั้งที่ 0 (ประกาศใช้ 12/9/2562)"));
   if(!rows.length)m.append(h("div",{class:"empty"},"ยังไม่มีบันทึก"));
   rows.forEach(c=>m.append(h("div",{class:"card"},h("div",{class:"row"},h("h3",{class:"sp"},c.program),(c.cls||[]).map(x=>h("span",{class:"tag wn"},x))),
-    h("div",{class:"mu"},"Trial No. "+(c.trialNo||"–")+" · สอบสวนเมื่อ "+fd(c.invDate||c.date)),
+    h("div",{class:"mu"},"Trial No. "+(c.trialNo||"–")+(c.roundNo?" · รอบที่ "+c.roundNo:"")+" · สอบสวนเมื่อ "+fd(c.invDate||c.date)),
     h("p",{style:"margin:6px 0"},"ปัญหา: "+(c.problemTest||c.problem||"–")),c.corrective?h("p",{style:"margin:6px 0"},"แก้ไข/ป้องกัน: "+c.corrective):null,
     h("div",{class:"row"},h("button",{class:"g",onclick:()=>viewCorr(c)},"ดูฟอร์ม / พิมพ์"),h("button",{class:"g",onclick:()=>form("แก้ไขบันทึก",CORR_F,c,v=>save("corrections",c.id,{...c,...v}))},"แก้ไข"),h("button",{class:"g d",onclick:()=>del("corrections",c.id)},"ลบ")))))}
 
@@ -378,7 +395,7 @@ const startApp=async()=>{render();
   try{initSupabase()}catch(e){}
   if(!db)return render();
   const tm=setTimeout(()=>toast("โหลดข้อมูลช้า กรุณารอสักครู่"),10000);
-  ["samples","programs","corrections"].forEach(n=>db.collection(n).onSnapshot(sn=>{clearTimeout(tm);S[n]=sn.docs.map(d=>({id:d.id,...d.data()}));render();document.querySelectorAll("select[data-live]").forEach(s=>fillSel(s,s._f,s.value))},e=>toast("โหลดข้อมูลไม่สำเร็จ")));
+  ["samples","programs","corrections","settings"].forEach(n=>db.collection(n).onSnapshot(sn=>{clearTimeout(tm);S[n]=sn.docs.map(d=>({id:d.id,...d.data()}));render();document.querySelectorAll("select[data-live]").forEach(s=>fillSel(s,s._f,s.value))},e=>toast("โหลดข้อมูลไม่สำเร็จ")));
 };
 gate(startApp);
 </script>
