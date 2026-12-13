@@ -217,13 +217,18 @@ function vTest(m){
     const fi=h("input",{type:"file",accept:"image/*,application/pdf",multiple:true,hidden:true,onchange:async e=>{
       const room=10-(s.scans||[]).length,fl=[...e.target.files];e.target.value="";if(room<=0)return toast("แนบครบ 10 ไฟล์แล้ว ลบไฟล์เดิมก่อนจึงเพิ่มได้");if(fl.length>room)toast("แนบได้อีก "+room+" ไฟล์ จึงรับเฉพาะ "+room+" ไฟล์แรก");const add=[];for(const f of fl.slice(0,room)){const r=await upl(f);if(r)add.push(r)}
       if(add.length){await save("samples",s.id,{...s,id:undefined,scans:[...(s.scans||[]),...add]});toast("แนบแล้ว "+add.length+" ไฟล์")}}});
+    const past=s.deadline&&left(s.deadline)<0,key="t"+s.id,coll=past&&!EXP.has(key),tog=()=>{EXP.has(key)?EXP.delete(key):EXP.add(key);render()};
     m.append(h("div",{class:"card s-"+(s.status||"wait")},h("div",{class:"row"},h("h3",{class:"sp"},s.name),stPill(s),s.status!=="sent"?dueTag(s):null),
-      h("div",{class:"mu"},"ผู้ทดสอบ: "+s.owner+" · Trial no.: "+(trialsOf(s).join(", ")||"–")+" · รอบที่ทำ: "+(s.roundNo||"–")+" · ปิดรับผล "+fd(s.deadline)),
+      h("div",{class:"mu"},"รับเมื่อ "+fd(s.received)+" · ทดสอบเมื่อ "+fd(s.testDate)+" · รายงานเมื่อ "+fd(s.reportDate)+" · ผู้ทดสอบ: "+(s.owner||"–")),
+      coll?h("div",{class:"row",style:"margin-top:8px"},h("button",{class:"g",onclick:tog},"ดูเพิ่มเติม ▾")):[
+      h("div",{class:"mu"},"Trial no.: "+(trialsOf(s).join(", ")||"–")+" · รอบที่ทำ: "+(s.roundNo||"–")+" · ปิดรับผล "+fd(s.deadline)),
       h("div",{class:"row",style:"margin-top:8px"},"สถานะ:",sel,h("button",{class:"g",disabled:(s.scans||[]).length>=10,onclick:()=>fi.click()},"📷 ถ่ายรูป/อัปโหลดใบรายงานผล ("+(s.scans||[]).length+"/10)"),fi),
       h("div",{class:"row",style:"margin-top:8px"},[["testDate","วันที่ทดสอบ"],["reportDate","วันที่รายงานผลเข้าสู่ระบบ"]].map(([k,l])=>h("label",{class:"mu"},l+" ",h("input",{type:"date",value:s[k]||"",style:"width:auto",onchange:e=>save("samples",s.id,{...s,[k]:e.target.value})})))),
       h("div",{class:"thumbs"},(s.scans||[]).map((f,i)=>h("div",{},h("a",{href:f.url,target:"_blank",rel:"noopener"},(f.type||"").startsWith("image/")?h("img",{src:f.url,alt:f.name}):"📄 "+f.name),
         h("button",{class:"g d",style:"width:84px;margin-top:2px;padding:1px",onclick:async()=>{if(await ask("เอาไฟล์นี้ออกจากรายการ?"))save("samples",s.id,{...s,id:undefined,scans:s.scans.filter((_,j)=>j!==i)})}},"🗑 ลบ")))),
-      !(s.scans||[]).length?h("div",{class:"mu"},"ยังไม่มีไฟล์แนบ"):null))})}
+      !(s.scans||[]).length?h("div",{class:"mu"},"ยังไม่มีไฟล์แนบ"):null,
+      past?h("div",{class:"row",style:"margin-top:8px"},h("button",{class:"g",onclick:tog},"ย่อ ▴")):null]))})}
+
 
 const PROG_F=[{k:"name",l:"รายการทดสอบ (เช่น Clinical Chemistry, Hematology)",r:1},{k:"provider",l:"ผู้จัดโปรแกรม EQA/PT"},{k:"times",l:"จำนวนครั้งที่ทดสอบต่อปี",t:"number",r:1,d:"2"},{k:"year",l:"ปี (พ.ศ.)",t:"number",d:String(new Date().getFullYear()+543)}];
 const RES=[["pending","รอผลประเมิน"],["pass","ผ่าน"],["warn","Warning sign"],["fail","ไม่ผ่าน"],["na","ไม่ประเมินผล"]];
