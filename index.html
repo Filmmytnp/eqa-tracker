@@ -100,9 +100,10 @@ button{white-space:nowrap}td,th{vertical-align:middle}
 <main id="main"><div class="empty">กำลังโหลด…</div></main>
 <div id="toast"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>window.supabase||document.write('<script src="https://unpkg.com/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"><\/script>')</script>
 <script>
 const TABS=[["list","🧬 รายการ EQA ทั้งหมด"],["samples","🧪 1. ลงรับตัวอย่าง"],["test","🔬 2. ทดสอบตัวอย่าง"],["programs","📊 3. สรุปผล EQA"],["corr","⚗️ 4. บันทึกการแก้ไข"]];
-const S={samples:[],programs:[],corrections:[],settings:[]};let tab="samples",db=null,assets=null;
+const S={samples:[],programs:[],corrections:[],settings:[]};let tab="samples",db=null,assets=null,DBERR="",LOADERR="";
 const h=(t,a={},...c)=>{const e=document.createElement(t);for(const k in a){const v=a[k];if(v==null||v===false)continue;if(k==="class")e.className=v;else if(k.startsWith("on"))e.addEventListener(k.slice(2),v);else e.setAttribute(k,v===true?"":v)}c.flat(9).forEach(x=>{if(x!=null&&x!==false)e.append(x.nodeType?x:document.createTextNode(x))});return e};
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const fd=s=>s?new Date(s+"T00:00:00").toLocaleDateString("th-TH",{day:"numeric",month:"short",year:"numeric"}):"–";
@@ -366,12 +367,14 @@ function vCorr(m){
 function render(){
   const nav=document.getElementById("nav");nav.replaceChildren(...TABS.map(([k,l])=>h("button",{class:tab===k?"on":"",onclick:()=>{tab=k;render()}},l)));
   const m=document.getElementById("main");m.replaceChildren();m.dataset.tab=tab;
-  if(!db){m.append(h("div",{class:"empty"},"ไม่สามารถเชื่อมต่อฐานข้อมูลได้ กรุณาตรวจสอบอินเทอร์เน็ตแล้วรีเฟรชหน้า"));return}
+  if(!db){m.append(h("div",{class:"empty"},"ไม่สามารถเชื่อมต่อฐานข้อมูลได้ กรุณาตรวจสอบอินเทอร์เน็ตแล้วรีเฟรชหน้า"+(DBERR?" ("+DBERR+")":""),h("div",{style:"margin-top:10px"},h("button",{class:"b",onclick:()=>location.reload()},"ลองใหม่"))));return}
+  if(LOADERR)m.append(h("div",{class:"alert",style:"background:var(--badb);color:var(--bad);border-color:var(--bad)"},"โหลดข้อมูลไม่สำเร็จ: "+LOADERR+" — ตรวจสอบว่าโปรเจกต์ Supabase ยังเปิดใช้งานอยู่ แล้วรีเฟรชหน้า"));
   const a=alertBox();if(a)m.append(a);
   ({list:vList,samples:vSamples,test:vTest,programs:vPrograms,corr:vCorr})[tab](m)}
 
 const SB_URL="https://shbueflstzvleoaejmei.supabase.co",SB_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNoYnVlZmxzdHp2bGVvYWVqbWVpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU4NDcyMTAsImV4cCI6MjExMTQyMzIxMH0.gvLEnlq9F6PKRzbb4KxYuBkXyk8yYAvNxuIygKI7cDE",BUCKET="eqa-tracker-files",TBL="eqa_docs";
 function initSupabase(){
+  if(typeof supabase==="undefined")throw new Error("โหลดไลบรารีฐานข้อมูลไม่ได้ เครือข่ายอาจบล็อก cdn.jsdelivr.net และ unpkg.com");
   const sb=supabase.createClient(SB_URL,SB_KEY),L={};
   db={collection:name=>({
     doc:id=>({
@@ -399,10 +402,10 @@ function gate(start){
   [u,p].forEach(i=>i.addEventListener("keydown",e=>{if(e.key==="Enter")go()}));
   document.body.append(box);u.focus()}
 const startApp=async()=>{render();
-  try{initSupabase()}catch(e){}
+  try{initSupabase()}catch(e){DBERR=e.message||String(e)}
   if(!db)return render();
   const tm=setTimeout(()=>toast("โหลดข้อมูลช้า กรุณารอสักครู่"),10000);
-  ["samples","programs","corrections","settings"].forEach(n=>db.collection(n).onSnapshot(sn=>{clearTimeout(tm);S[n]=sn.docs.map(d=>({id:d.id,...d.data()}));render();document.querySelectorAll("select[data-live]").forEach(s=>fillSel(s,s._f,s.value))},e=>toast("โหลดข้อมูลไม่สำเร็จ")));
+  ["samples","programs","corrections","settings"].forEach(n=>db.collection(n).onSnapshot(sn=>{clearTimeout(tm);LOADERR="";S[n]=sn.docs.map(d=>({id:d.id,...d.data()}));render();document.querySelectorAll("select[data-live]").forEach(s=>fillSel(s,s._f,s.value))},e=>{LOADERR=(e&&(e.message||e.code))||"ไม่ทราบสาเหตุ";render()}));
 };
 gate(startApp);
 </script>
